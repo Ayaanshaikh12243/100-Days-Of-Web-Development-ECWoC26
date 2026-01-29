@@ -354,8 +354,31 @@ if (themeToggle) {
   };
 }
 
-/* ---------- Events ---------- */
-if (searchInput) searchInput.oninput = e => fetchRecipes(e.target.value);
+/* ---------- Input Validation & Events ---------- */
+const searchError = document.getElementById('searchError');
+function sanitizeInput(str) {
+  // Remove script tags and encode HTML entities
+  return str.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function validateSearchInput(val) {
+  if (!val) return '';
+  if (val.length > 40) return 'Search must be 40 characters or less.';
+  if (!/^[A-Za-z0-9\s'-]+$/.test(val)) return 'Only letters, numbers, spaces, apostrophes, and dashes allowed.';
+  return '';
+}
+if (searchInput) {
+  searchInput.oninput = e => {
+    const val = e.target.value;
+    const err = validateSearchInput(val);
+    if (searchError) {
+      searchError.textContent = err;
+      searchError.style.display = err ? 'inline' : 'none';
+    }
+    if (!err) {
+      fetchRecipes(sanitizeInput(val));
+    }
+  };
+}
 if (categorySelect) categorySelect.onchange = e => e.target.value ? fetchByCategory(e.target.value) : fetchRecipes();
 
 /* ---------- Init ---------- */

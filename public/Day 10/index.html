@@ -23,7 +23,8 @@
 
   <!-- CONTROLS -->
   <div class="controls">
-    <input id="searchInput" type="text" placeholder="Search recipes..." />
+    <input id="searchInput" type="text" placeholder="Search recipes..." maxlength="40" pattern="[A-Za-z0-9\s'-]{1,40}" autocomplete="off" />
+    <span id="searchError" style="color:#e74c3c;font-size:13px;display:none;margin-left:8px;"></span>
     <select id="categorySelect">
       <option value="">All Categories</option>
     </select>
