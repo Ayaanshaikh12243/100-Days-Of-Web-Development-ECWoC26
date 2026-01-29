@@ -42,4 +42,17 @@
 
 <script src="js/script.js"></script>
 </body>
+<script>
+// Register service worker for offline support
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function() {
+    navigator.serviceWorker.register('sw.js').then(function(reg) {
+      // Registration successful
+    }, function(err) {
+      // Registration failed
+      console.warn('ServiceWorker registration failed:', err);
+    });
+  });
+}
+</script>
 </html>

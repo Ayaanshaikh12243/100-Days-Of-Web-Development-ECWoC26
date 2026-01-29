@@ -87,34 +87,47 @@ function showLoadingState() {
 /* ---------- Fetch ---------- */
 async function fetchRecipes(q="") {
   if (!recipesGrid) return;
-  
+  const cacheKey = `recipes-search-${q}`;
+  const cacheTTL = 1000 * 60 * 30; // 30 minutes
+  let fromCache = false;
   try {
     showLoadingState();
-    const res = await fetch(`${API}search.php?s=${q}`);
-    
-    // Check response status
-    if (!res.ok) {
-      throw new Error(`Network error: ${res.status} ${res.statusText}`);
+    // Try cache first
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) {
+      const { data, timestamp } = JSON.parse(cached);
+      if (Date.now() - timestamp < cacheTTL) {
+        renderRecipes(data.meals);
+        fromCache = true;
+      }
     }
-    
-    // Check if response is JSON
-    const contentType = res.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
-      throw new Error('Invalid response format from server');
-    }
-    
-    const data = await res.json();
-    
-    // Validate response data
-    if (!data || !data.meals) {
-      showErrorMessage('No recipes found for your search');
+    if (!navigator.onLine && fromCache) {
+      // Already rendered from cache, offline
       return;
     }
-    
-    renderRecipes(data.meals);
+    // Always try to fetch fresh if online
+    if (navigator.onLine) {
+      const res = await fetch(`${API}search.php?s=${q}`);
+      if (!res.ok) throw new Error(`Network error: ${res.status} ${res.statusText}`);
+      const contentType = res.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) throw new Error('Invalid response format from server');
+      const data = await res.json();
+      if (!data || !data.meals) {
+        showErrorMessage('No recipes found for your search');
+        return;
+      }
+      renderRecipes(data.meals);
+      // Save to cache
+      localStorage.setItem(cacheKey, JSON.stringify({ data, timestamp: Date.now() }));
+    } else if (!fromCache) {
+      showErrorMessage('You are offline and no cached data is available.');
+    }
   } catch (error) {
     console.error('Error fetching recipes:', error);
-    
+    if (!navigator.onLine && fromCache) {
+      // Already rendered from cache
+      return;
+    }
     if (!navigator.onLine) {
       showErrorMessage('You are offline. Please check your internet connection.');
     } else if (error.message.includes('Network')) {
@@ -127,32 +140,43 @@ async function fetchRecipes(q="") {
 
 async function fetchCategories() {
   if (!categorySelect) return;
-  
+  const cacheKey = 'categories-list';
+  const cacheTTL = 1000 * 60 * 60 * 24; // 24 hours
+  let fromCache = false;
   try {
-    const res = await fetch(`${API}categories.php`);
-    
-    if (!res.ok) {
-      throw new Error(`Network error: ${res.status}`);
+    // Try cache first
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) {
+      const { data, timestamp } = JSON.parse(cached);
+      if (Date.now() - timestamp < cacheTTL) {
+        data.categories.forEach(c => {
+          const o = document.createElement("option");
+          o.value = c.strCategory;
+          o.textContent = c.strCategory;
+          categorySelect.appendChild(o);
+        });
+        fromCache = true;
+      }
     }
-    
-    const contentType = res.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
-      throw new Error('Invalid response format');
+    if (!navigator.onLine && fromCache) return;
+    if (navigator.onLine) {
+      const res = await fetch(`${API}categories.php`);
+      if (!res.ok) throw new Error(`Network error: ${res.status}`);
+      const contentType = res.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) throw new Error('Invalid response format');
+      const data = await res.json();
+      if (!data || !data.categories) {
+        console.error('Invalid categories response');
+        return;
+      }
+      data.categories.forEach(c => {
+        const o = document.createElement("option");
+        o.value = c.strCategory;
+        o.textContent = c.strCategory;
+        categorySelect.appendChild(o);
+      });
+      localStorage.setItem(cacheKey, JSON.stringify({ data, timestamp: Date.now() }));
     }
-    
-    const data = await res.json();
-    
-    if (!data || !data.categories) {
-      console.error('Invalid categories response');
-      return;
-    }
-    
-    data.categories.forEach(c => {
-      const o = document.createElement("option");
-      o.value = c.strCategory;
-      o.textContent = c.strCategory;
-      categorySelect.appendChild(o);
-    });
   } catch (error) {
     console.error('Error fetching categories:', error);
     // Silently fail for categories dropdown, it's not critical
@@ -160,27 +184,36 @@ async function fetchCategories() {
 }
 
 async function fetchByCategory(cat) {
+  const cacheKey = `recipes-category-${cat}`;
+  const cacheTTL = 1000 * 60 * 30; // 30 minutes
+  let fromCache = false;
   try {
     showLoadingState();
-    const res = await fetch(`${API}filter.php?c=${cat}`);
-    
-    if (!res.ok) {
-      throw new Error(`Network error: ${res.status}`);
+    // Try cache first
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) {
+      const { data, timestamp } = JSON.parse(cached);
+      if (Date.now() - timestamp < cacheTTL) {
+        renderRecipes(data.meals);
+        fromCache = true;
+      }
     }
-    
-    const contentType = res.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
-      throw new Error('Invalid response format');
+    if (!navigator.onLine && fromCache) return;
+    if (navigator.onLine) {
+      const res = await fetch(`${API}filter.php?c=${cat}`);
+      if (!res.ok) throw new Error(`Network error: ${res.status}`);
+      const contentType = res.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) throw new Error('Invalid response format');
+      const data = await res.json();
+      if (!data || !data.meals) {
+        showErrorMessage('No recipes found in this category');
+        return;
+      }
+      renderRecipes(data.meals);
+      localStorage.setItem(cacheKey, JSON.stringify({ data, timestamp: Date.now() }));
+    } else if (!fromCache) {
+      showErrorMessage('You are offline and no cached data is available.');
     }
-    
-    const data = await res.json();
-    
-    if (!data || !data.meals) {
-      showErrorMessage('No recipes found in this category');
-      return;
-    }
-    
-    renderRecipes(data.meals);
   } catch (error) {
     console.error('Error fetching category:', error);
     showErrorMessage('Failed to load recipes from this category. Please try again.');
@@ -190,44 +223,59 @@ async function fetchByCategory(cat) {
 /* ---------- Recipe Details ---------- */
 async function loadRecipeDetails() {
   if (!recipeTitle) return;
-  
+  const id = new URLSearchParams(location.search).get("id");
+  if (!id) return;
+  const cacheKey = `recipe-details-${id}`;
+  const cacheTTL = 1000 * 60 * 60 * 24; // 24 hours
+  let fromCache = false;
   try {
-    const id = new URLSearchParams(location.search).get("id");
-    if (!id) return;
-    
-    const res = await fetch(`${API}lookup.php?i=${id}`);
-    
-    if (!res.ok) {
-      throw new Error(`Network error: ${res.status}`);
+    // Try cache first
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) {
+      const { data, timestamp } = JSON.parse(cached);
+      if (Date.now() - timestamp < cacheTTL && data.meals && data.meals[0]) {
+        const r = data.meals[0];
+        recipeTitle.textContent = r.strMeal || 'Unknown Recipe';
+        recipeImg.src = r.strMealThumb || '';
+        if (r.strInstructions) {
+          r.strInstructions.split(".").forEach(s => {
+            if (s.trim()) stepsList.innerHTML += `<li>${s.trim()}</li>`;
+          });
+        }
+        for (let i=1;i<=20;i++) {
+          const ing = r[`strIngredient${i}`];
+          if (ing) ingredientsList.innerHTML += `<li>${ing}</li>`;
+        }
+        fromCache = true;
+      }
     }
-    
-    const contentType = res.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
-      throw new Error('Invalid response format');
-    }
-    
-    const data = await res.json();
-    
-    if (!data || !data.meals || !data.meals[0]) {
-      console.error('Recipe details not found');
-      recipeTitle.textContent = 'Recipe not found';
-      return;
-    }
-    
-    const r = data.meals[0];
-
-    recipeTitle.textContent = r.strMeal || 'Unknown Recipe';
-    recipeImg.src = r.strMealThumb || '';
-
-    if (r.strInstructions) {
-      r.strInstructions.split(".").forEach(s => {
-        if (s.trim()) stepsList.innerHTML += `<li>${s.trim()}</li>`;
-      });
-    }
-
-    for (let i=1;i<=20;i++) {
-      const ing = r[`strIngredient${i}`];
-      if (ing) ingredientsList.innerHTML += `<li>${ing}</li>`;
+    if (!navigator.onLine && fromCache) return;
+    if (navigator.onLine) {
+      const res = await fetch(`${API}lookup.php?i=${id}`);
+      if (!res.ok) throw new Error(`Network error: ${res.status}`);
+      const contentType = res.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) throw new Error('Invalid response format');
+      const data = await res.json();
+      if (!data || !data.meals || !data.meals[0]) {
+        console.error('Recipe details not found');
+        recipeTitle.textContent = 'Recipe not found';
+        return;
+      }
+      const r = data.meals[0];
+      recipeTitle.textContent = r.strMeal || 'Unknown Recipe';
+      recipeImg.src = r.strMealThumb || '';
+      if (r.strInstructions) {
+        r.strInstructions.split(".").forEach(s => {
+          if (s.trim()) stepsList.innerHTML += `<li>${s.trim()}</li>`;
+        });
+      }
+      for (let i=1;i<=20;i++) {
+        const ing = r[`strIngredient${i}`];
+        if (ing) ingredientsList.innerHTML += `<li>${ing}</li>`;
+      }
+      localStorage.setItem(cacheKey, JSON.stringify({ data, timestamp: Date.now() }));
+    } else if (!fromCache) {
+      recipeTitle.textContent = 'You are offline and no cached data is available.';
     }
   } catch (error) {
     console.error('Error loading recipe details:', error);
@@ -245,33 +293,46 @@ async function loadFavoritesPage() {
       recipesGrid.innerHTML = "<p>No favorites yet ❤️</p>";
       return;
     }
-    
     showLoadingState();
-    
-    const meals = await Promise.all(
-      favs.map(id => 
-        fetch(`${API}lookup.php?i=${id}`)
-          .then(r => {
-            if (!r.ok) throw new Error(`Failed to fetch recipe ${id}`);
-            return r.json();
-          })
-          .then(d => d.meals && d.meals[0] ? d.meals[0] : null)
-          .catch(err => {
-            console.error(`Error fetching favorite recipe:`, err);
-            return null;
-          })
-      )
-    );
-    
-    // Filter out failed requests
-    const validMeals = meals.filter(m => m !== null);
-    
-    if (validMeals.length === 0) {
-      showErrorMessage('Failed to load your favorite recipes');
-      return;
+    const cacheKey = `favorites-list`;
+    const cacheTTL = 1000 * 60 * 30; // 30 minutes
+    let fromCache = false;
+    // Try cache first
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) {
+      const { data, timestamp, ids } = JSON.parse(cached);
+      if (Date.now() - timestamp < cacheTTL && Array.isArray(data) && JSON.stringify(ids) === JSON.stringify(favs)) {
+        renderRecipes(data);
+        fromCache = true;
+      }
     }
-    
-    renderRecipes(validMeals);
+    if (!navigator.onLine && fromCache) return;
+    if (navigator.onLine) {
+      const meals = await Promise.all(
+        favs.map(id => 
+          fetch(`${API}lookup.php?i=${id}`)
+            .then(r => {
+              if (!r.ok) throw new Error(`Failed to fetch recipe ${id}`);
+              return r.json();
+            })
+            .then(d => d.meals && d.meals[0] ? d.meals[0] : null)
+            .catch(err => {
+              console.error(`Error fetching favorite recipe:`, err);
+              return null;
+            })
+        )
+      );
+      // Filter out failed requests
+      const validMeals = meals.filter(m => m !== null);
+      if (validMeals.length === 0) {
+        showErrorMessage('Failed to load your favorite recipes');
+        return;
+      }
+      renderRecipes(validMeals);
+      localStorage.setItem(cacheKey, JSON.stringify({ data: validMeals, timestamp: Date.now(), ids: favs }));
+    } else if (!fromCache) {
+      showErrorMessage('You are offline and no cached data is available.');
+    }
   } catch (error) {
     console.error('Error loading favorites page:', error);
     showErrorMessage('Failed to load favorites. Please try again.');
